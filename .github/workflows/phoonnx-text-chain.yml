@@ -1,0 +1,40 @@
+name: phoonnx text chain
+
+# The numbers 0 to 100 in French, and a few numbers of English, German and Spanish, must become
+# the right words and keep their last phonemes (phoonnx/selftest_text.py). The packages float
+# (alpha releases, phoonnx dev), so the check also runs every Monday: it tells when a new
+# release of text2spoken, ovos-number-parser, numtag or scriptconv breaks the chain before an
+# image is built from it.
+
+on:
+  pull_request:
+    paths:
+      - "phoonnx/**"
+      - ".github/workflows/phoonnx-text-chain.yml"
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: eSpeak NG
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends espeak-ng libsndfile1
+      - name: Packages of the image
+        run: |
+          python -m pip install --upgrade pip wheel
+          python -m pip install --pre "numpy<2.6" \
+            "phoonnx[espeak] @ git+https://github.com/TigreGotico/phoonnx.git@dev" \
+            "scriptconv[espeak]>=0.0.4a123"
+          python -m pip list --format=freeze
+      - name: Text chain
+        run: python phoonnx/selftest_text.py
