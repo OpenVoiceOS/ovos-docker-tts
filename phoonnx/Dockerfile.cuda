@@ -90,6 +90,14 @@ RUN apt-get update \
 
 USER ${USER}
 
+# PACKAGES_AS_OF is the date of the build. The packages below float (alpha releases, phoonnx from
+# its dev branch), so a build with a layer cache keeps the versions the cache holds: the
+# production image of 2026-11-28 still ran phoonnx 1.140 and ovos-number-parser 0.31 on
+# 2026-12-15, when phoonnx 14.0.0a1 and ovos-number-parser 24.7.0a1 were out. A new date
+# rebuilds this layer and the next ones. Pass it on every build:
+#   --build-arg PACKAGES_AS_OF=$(date +%F)
+ARG PACKAGES_AS_OF=unset
+
 # Alpha releases only: --pre for ovos-tts-server and what it depends on, and phoonnx from its dev
 # branch. ovos-classifiers is not installed any more; nothing here imports it, and it held NumPy
 # at 1.26.
@@ -115,14 +123,16 @@ USER ${USER}
 # and scipy (Spark-TTS, the speaker encoders, the loudness target, and the polyphase
 # resampling of audio_fx: without scipy, an SSML pitch shift resamples linearly).
 # safetensors<0.9: --pre takes its 0.9 release candidates; 0.8.0 is the last stable release.
-RUN python -m pip install --no-cache-dir --upgrade pip wheel \
+# numpy<2.6: --pre takes NumPy 2.6.0rc1 (2026-12-15); the production image runs 2.5.5.
+RUN echo "packages as of ${PACKAGES_AS_OF}" \
+    && python -m pip install --no-cache-dir --upgrade pip wheel \
     && python -m pip install --no-cache-dir --no-deps \
         --index-url https://download.pytorch.org/whl/cpu torch \
     && python -m pip install --no-cache-dir --pre \
         "gradio-client<1.0" "setuptools<81" "tokenizers<1" \
         ovos-tts-server \
         "phoonnx[espeak,pockettts] @ git+${PHOONNX_REPOSITORY}@${PHOONNX_REF}" \
-        "safetensors<0.9" sentencepiece scipy \
+        "safetensors<0.9" "numpy<2.6" sentencepiece scipy \
         "scriptconv[espeak,he,misaki,pt,tashkeel]>=0.0.4a123" \
     && python -m pip uninstall -y \
         spacy-curated-transformers curated-transformers curated-tokenizers \
@@ -135,7 +145,15 @@ RUN python -m pip install --no-cache-dir --upgrade pip wheel \
         "onnxruntime-gpu==${ONNXRUNTIME_GPU_REF}" \
     && python -c \
         "import onnxruntime as ort; assert 'CUDAExecutionProvider' in ort.get_available_providers(), ort.get_available_providers()" \
+    && python -m pip list --format=freeze > /home/${USER}/pip-freeze.txt \
     && rm -rf /home/${USER}/.cache/pip
+
+# The text chain check (numbers 0 to 100 in French, a few numbers of English, German and
+# Spanish) needs no voice model. It fails the build if text2spoken, ovos-number-parser, numtag
+# or eSpeak NG gives a wrong word, or loses the last t of quarante.
+COPY --chown=${USER}:${USER} phoonnx/selftest_text.py /tmp/selftest_text.py
+RUN python /tmp/selftest_text.py \
+    && rm /tmp/selftest_text.py
 
 # The streaming route (phoonnx/stream), in a layer of its own: a change to it does not
 # rebuild the layer above.

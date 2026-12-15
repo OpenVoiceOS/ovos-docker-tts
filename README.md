@@ -22,6 +22,18 @@ docker build -f phoonnx/Dockerfile -t smartgic/ovos-tts-server-phoonnx:alpha .
 docker build -f phoonnx/Dockerfile.cuda -t smartgic/ovos-tts-server-phoonnx-cuda:alpha .
 ```
 
+Pass the date of the build to the CUDA image:
+
+```sh
+docker build -f phoonnx/Dockerfile.cuda --build-arg PACKAGES_AS_OF=$(date +%F) -t smartgic/ovos-tts-server-phoonnx-cuda:alpha .
+```
+
+The packages of the image float: alpha releases, and phoonnx from its `dev` branch. Docker keeps the result of the `pip install` layer until a build argument above it changes, so a build without a new `PACKAGES_AS_OF` gives the same versions as the last build. Each image has the versions it holds in `/home/ovos/pip-freeze.txt`. During the build, `phoonnx/selftest_text.py` checks that the numbers 0 to 100 in French sentences become the right French words and that quarante, cinquante, soixante and trente keep their last `t`, and it checks a few numbers of English, German and Spanish. The build fails if a check fails. To read the versions of an image that runs:
+
+```sh
+docker run --rm --entrypoint cat <image> /home/ovos/pip-freeze.txt
+```
+
 Their entrypoint is `ovos-tts-server-stream`. It is `ovos-tts-server` with one more route, `GET /v2/synthesize/stream`, which sends the audio while the engine makes it.
 
 ### Private mode
