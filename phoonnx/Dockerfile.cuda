@@ -145,7 +145,6 @@ RUN echo "packages as of ${PACKAGES_AS_OF}" \
         "onnxruntime-gpu==${ONNXRUNTIME_GPU_REF}" \
     && python -c \
         "import onnxruntime as ort; assert 'CUDAExecutionProvider' in ort.get_available_providers(), ort.get_available_providers()" \
-    && python -m pip list --format=freeze > /home/${USER}/pip-freeze.txt \
     && rm -rf /home/${USER}/.cache/pip
 
 # The text chain check (numbers 0 to 100 in French, a few numbers of English, German and
@@ -159,7 +158,9 @@ RUN python /tmp/selftest_text.py \
 # rebuild the layer above.
 COPY --chown=${USER}:${USER} phoonnx/stream /tmp/stream
 
+# pip-freeze.txt lists every package of the image, so it is written after the last install.
 RUN python -m pip install --no-cache-dir /tmp/stream \
+    && python -m pip list --format=freeze > /home/${USER}/pip-freeze.txt \
     && rm -rf /home/${USER}/.cache/pip
 
 WORKDIR /home/${USER}
